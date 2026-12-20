@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Smoke tests for tiny-troopers-install.
+set -euo pipefail
+
+src=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+fail() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+
+"$src/bin/tiny-troopers-install" -h >/dev/null
+echo dummy >"$tmp/a.apk"
+if "$src/bin/tiny-troopers-install" 2 "$tmp/a.apk" 2>/dev/null; then
+    fail 'accepted wrong SHA-256'
+fi
+
+cat >"$tmp/adb" <<'END'
+#!/bin/sh
+printf '%s\n' "$*" >>"$FAKE_ADB_LOG"
+END
+chmod +x "$tmp/adb"
+
+export ADB=$tmp/adb FAKE_ADB_LOG=$tmp/adb.log
+"$src/bin/tiny-troopers-install" 1 "$tmp/a.apk" --skip-hash
+"$src/bin/tiny-troopers-install" 2 "$tmp/a.apk" --skip-hash
+grep -q '/sdcard/armbat/com.chillingo.tinytroopersfree.android.aja-1.0.6.apk' "$tmp/adb.log" || fail 'missing tt1 push'
+grep -q "install -r --user 0 $tmp/a.apk" "$tmp/adb.log" || fail 'missing tt2 install'
+echo ok

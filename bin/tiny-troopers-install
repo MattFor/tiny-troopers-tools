@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# tiny-troopers-install: verify and install Tiny Troopers 1 (via Armbat) or Tiny Troopers 2 (native ARM64) on Android.
+set -euo pipefail
+
+TT1_SHA256="3769bfbcee922ef515e0bee565614ef2de4af505bea9400b7cc59804e83dc61c"
+TT2_SHA256="fddf07050c7a1f3c6617eace247140dd3c143e8bf64a5274d34f0a32182f3542"
+
+usage() {
+    cat <<'EOF'
+tiny-troopers-install 1 APK [--skip-hash] [--serial SERIAL]
+tiny-troopers-install 2 APK [--skip-hash] [--serial SERIAL]
+tiny-troopers-install -h
+
+Verify your own official APK by SHA-256 and install it to an Android phone:
+  1   Tiny Troopers 1 (32-bit Chillingo v1.0.6): pushes into /sdcard/armbat/ for Armbat
+  2   Tiny Troopers 2: Special Ops (native arm64-v8a Superhit v1.5.4): adb install --user 0
+
+Environment:
+  ADB               adb binary (default: adb on PATH or $ANDROID_HOME/platform-tools/adb)
+  ANDROID_SERIAL    target device serial
+EOF
+}
+
+die() {
+    printf 'tiny-troopers-install: %s\n' "$*" >&2
+    exit 1
+}
+
+find_adb() {
+    if [[ -n ${ADB:-} ]]; then
+        printf '%s\n' "$ADB"
+        return
+    fi
+    if command -v adb >/dev/null 2>&1; then
+        command -v adb
+        return
+    fi
+    local root
+    for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/applications/android-sdk" "$HOME/Android/Sdk"; do
+        if [[ -n $root && -x "$root/platform-tools/adb" ]]; then
+            printf '%s\n' "$root/platform-tools/adb"
+            return
+        fi
+    done
+    die "adb not found: put platform-tools on PATH or set ANDROID_HOME"
+}
+
+skip_hash=0
+serial=${ANDROID_SERIAL:-}
+pos=()
+while (($#)); do
+    case $1 in
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        --skip-hash)
+            skip_hash=1
+            shift
+            ;;
+        --serial | -s)
+            (($# >= 2)) || die "missing argument for $1"
+            serial=$2
+            shift 2
+            ;;
+        --)
+            shift
+            pos+=("$@")
+            break
+            ;;
+        -*)
+            die "unknown option: $1"
+            ;;
+        *)
+            pos+=("$1")
+            shift
+            ;;
+    esac
+done
+
+((${#pos[@]} == 2)) || {
+    usage >&2
+    exit 2
+}
+game=${pos[0]}
+apk=${pos[1]}
+[[ -f $apk ]] || die "APK not found: $apk"
+
+case $game in
+    1) expected=$TT1_SHA256 ;;
+    2) expected=$TT2_SHA256 ;;
+    *) die "unknown game '$game' (want 1 or 2)" ;;
+esac
+
+if ((! skip_hash)); then
+    got=$(sha256sum "$apk" | awk '{print $1}')
+    [[ $got == "$expected" ]] || die "APK SHA-256 mismatch: $got (pass --skip-hash to override)"
+fi
+
+adb_bin=$(find_adb)
+adb_args=()
+[[ -n $serial ]] && adb_args+=(-s "$serial")
+
+if [[ $game == 1 ]]; then
+    "$adb_bin" "${adb_args[@]}" shell "mkdir -p /sdcard/armbat"
+    "$adb_bin" "${adb_args[@]}" push "$apk" "/sdcard/armbat/com.chillingo.tinytroopersfree.android.aja-1.0.6.apk"
+    printf 'pushed Tiny Troopers 1 into /sdcard/armbat/\n'
+else
+    "$adb_bin" "${adb_args[@]}" install -r --user 0 "$apk"
+fi
