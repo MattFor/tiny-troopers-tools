@@ -5,7 +5,7 @@
 
 Verified Android installer and setup guide for Tiny Troopers 1 and Tiny Troopers 2: Special Ops on 64-bit-only phones.
 
-<!-- TODO before the first release: add a screenshot from the phone -->
+![Tiny Troopers 2: Special Ops on a 64-bit Android phone: the title screen and the mission map](docs/images/showcase.png)
 
 ## Features
 
